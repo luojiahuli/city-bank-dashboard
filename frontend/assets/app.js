@@ -106,13 +106,11 @@
     return Promise.all([
       fetch("data/meta.json").then(r => r.json()),
       fetch("data/banks.json").then(r => r.json()),
-      fetch("data/intel.json").then(r => r.json()),
-      fetch("data/china.json").then(r => r.json())
-    ]).then(([meta, banks, intel, geo]) => {
+      fetch("data/intel.json").then(r => r.json())
+    ]).then(([meta, banks, intel]) => {
       state.meta = meta;
       state.banks = banks;
       state.intel = intel;
-      state.geo = geo;
       banks.forEach(b => {
         state.bankById[b.id] = b;
         state.bankByName[b.short_name] = b;
@@ -120,6 +118,12 @@
       });
       meta.regions.forEach(r => { state.regionByName[r.name] = r; });
       meta.provinces.forEach(p => { state.provinceByName[p.name] = p; });
+    });
+  }
+
+  function loadGeo() {
+    return fetch("data/china.json").then(r => r.json()).then(geo => {
+      state.geo = geo;
       echarts.registerMap("china", geo);
     });
   }
@@ -241,6 +245,7 @@
   }
 
   function renderMap() {
+    if (!state.geo) return;
     const chart = chartOf("chinaMap");
     if (!chart) return;
     const data = state.meta.provinces.map(p => ({ name: p.name, value: metricValue(p) }));
@@ -1123,6 +1128,10 @@
       renderBankTable();
       const hash = location.hash.replace("#", "");
       switchView(["overview", "regions", "banks", "intel"].includes(hash) ? hash : "overview", { scroll: false });
+      loadGeo().then(() => {
+        if (state.view === "overview") renderMap();
+        resizeCharts();
+      }).catch(() => {});
     }).catch(err => {
       console.error(err);
       document.querySelector("main").innerHTML = `<div style="padding:80px 0;text-align:center;color:var(--muted)">数据加载失败，请通过本地服务器或线上地址访问。</div>`;
