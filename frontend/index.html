@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>城商行进度看板 · 区域财报与最新情报</title>
 <meta name="description" content="124 家中国城商行的区域财报可视化，以及政策、合规、财报、IT投入、招聘、标书、案例最新公开情报。">
-<link rel="stylesheet" href="assets/styles.css?v=20261115-6">
+<link rel="stylesheet" href="assets/styles.css?v=20261121-1">
 </head>
 <body>
 <div class="page-grain" aria-hidden="true"></div>
@@ -23,7 +23,7 @@
   </nav>
   <div class="header-meta">
     <span class="status-dot" aria-hidden="true"></span>
-    <span>数据截至 <b>2026-11-15</b></span>
+    <span>数据截至 <b id="asOfDate">2026-11-16</b></span>
     <button class="ghost-btn" id="aboutBtn">数据口径</button>
   </div>
 </header>
@@ -43,8 +43,8 @@
         <dl class="hero-facts">
           <div><dt>法人机构</dt><dd>124</dd></div>
           <div><dt>覆盖省份</dt><dd>31</dd></div>
-          <div><dt>情报条目</dt><dd id="heroIntelCount">53</dd></div>
-          <div><dt>最新情报</dt><dd id="heroIntelDate">11.09</dd></div>
+          <div><dt>情报条目</dt><dd id="heroIntelCount">92</dd></div>
+          <div><dt>最新情报</dt><dd id="heroIntelDate">11.15</dd></div>
         </dl>
       </div>
       <aside class="hero-brief" aria-label="最新三条情报">
@@ -421,6 +421,8 @@
       <p>不良率、资本充足率主要来自 2023—2024 年公开数据集；处罚为公开处罚记录匹配至法人，可能未覆盖全部分支机构，金额缺失时不作推算。</p>
       <h3>科技投入与情报</h3>
       <p>科技投入仅统计 9 家披露 2025 年金额的上市城商行。情报条目来自监管公告、银行披露及公开报道，保留原始链接；摘要经编辑整理，未披露即标记缺失，不做编造。</p>
+      <h3>IT 招投标</h3>
+      <p>IT 招投标记录来自公开中标与采购公告检索，覆盖 124 家城商行中的 104 家、共 420 条记录，其中 50 家披露金额。金额为公告原文数值，未披露不推算；同一项目可能被多家媒体转载，已在入库时按链接去重。</p>
       <h3>更新方式</h3>
       <p>本地脚本生成静态 JSON，推送 GitHub 后由 GitHub Actions 部署至 Cloudflare Pages。页面不调用第三方接口。</p>
     </div>
@@ -428,6 +430,6 @@
 </div>
 
 <script src="assets/echarts.min.js"></script>
-<script src="assets/app.js?v=20261115-6"></script>
+<script src="assets/app.js?v=20261121-1"></script>
 </body>
 </html>

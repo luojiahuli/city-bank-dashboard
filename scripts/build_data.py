@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import glob
+import hashlib
 import json
 import os
 from collections import Counter, defaultdict
-from datetime import date
+from datetime import date, timedelta
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.environ.get("CBI_SOURCE", "/Users/mac13/workspace/city-bank-intel")
@@ -75,17 +76,55 @@ def main():
     penalties = load(os.path.join(SRC, "data/penalties/by_bank.json"))
     news = load(os.path.join(SRC, "data/news/by_bank.json"))
     focus = load(os.path.join(SRC, "data/enrichment/focus.json"))
+    tenders = load(os.path.join(SRC, "data/tenders/by_bank.json"))
     intel_seed = load(os.path.join(ROOT, "scripts/intel_seed.json"))
 
+    tender_banks = tenders.get("banks") or {}
+    as_of = max(AS_OF, tenders.get("as_of") or "")
+
     by_name = {}
+    by_id = {}
     for bank in banks:
         by_name[bank["short_name"]] = bank
         by_name.setdefault(bank["name"], bank)
+        by_id[bank["id"]] = bank
+
+    # Latest public IT tender notices become tender intel items.
+    tender_intel = []
+    seen_tenders = set()
+    for bank_id, payload in tender_banks.items():
+        bank = by_id.get(bank_id)
+        if not bank:
+            continue
+        for item in payload.get("items") or []:
+            item_date = item.get("date") or ""
+            url = item.get("url")
+            if item_date < "2026-09-01" or not url or url in seen_tenders:
+                continue
+            seen_tenders.add(url)
+            amount = item.get("amount_wan")
+            stage = item.get("stage") or "招投标"
+            kind = item.get("category") or "IT"
+            amount_text = f"金额约 {amount:g} 万元" if isinstance(amount, (int, float)) else "金额未披露"
+            tender_intel.append({
+                "id": "tender-" + hashlib.md5(url.encode("utf-8")).hexdigest()[:10],
+                "date": item_date,
+                "category": "tender",
+                "title": item.get("title") or f"{bank['short_name']} {kind} 项目公告",
+                "summary": f"{bank['short_name']}公开{stage}记录：{kind}，{amount_text}。",
+                "bank": bank["short_name"],
+                "source": item.get("source_domain") or "公开招投标公告",
+                "url": url,
+                "tags": [stage, kind],
+                "importance": 3 if isinstance(amount, (int, float)) and amount >= 1000 else 2,
+                "tender_amount_wan": amount,
+                "tender_stage": stage,
+            })
 
     # Resolve intel items to banks and regions.
     intel = []
     unmatched = set()
-    for item in intel_seed["items"]:
+    for item in intel_seed["items"] + tender_intel:
         entry = dict(item)
         entry["category_label"] = CATEGORY_LABEL[item["category"]]
         bank = by_name.get(item.get("bank")) if item.get("bank") else None
@@ -172,6 +211,22 @@ def main():
             {"tag": f.get("tag"), "quote": f.get("quote"), "url": f.get("url"), "title": f.get("title")}
             for f in focus_items[:3]
         ]
+        tender_items = sorted(
+            (tender_banks.get(bank["id"]) or {}).get("items") or [],
+            key=lambda t: t.get("date") or "", reverse=True,
+        )
+        tender_amounts = [t.get("amount_wan") for t in tender_items if isinstance(t.get("amount_wan"), (int, float))]
+        b["tender_count"] = len(tender_items)
+        b["tender_amount_wan"] = round(sum(tender_amounts), 2) if tender_amounts else None
+        b["tender_latest_date"] = tender_items[0].get("date") if tender_items else None
+        b["recent_tenders"] = [
+            {
+                "title": t.get("title"), "date": t.get("date"), "category": t.get("category"),
+                "stage": t.get("stage"), "amount_wan": t.get("amount_wan"), "url": t.get("url"),
+                "source": t.get("source_domain"),
+            }
+            for t in tender_items[:6]
+        ]
         profile = bank.get("site_profile") or {}
         b["recent_moves"] = (profile.get("recent_moves") or [])[:6]
         b["site_summary"] = profile.get("features")
@@ -201,6 +256,8 @@ def main():
             "tech_disclosed": sum(1 for r in rows if r["tech_spend_2025"] is not None),
             "penalty_count": sum(r["penalty_count"] for r in rows),
             "penalty_2026_count": sum(r["penalty_2026_count"] for r in rows),
+            "tender_count": sum(r["tender_count"] for r in rows),
+            "tender_amount_wan": round(sum(r["tender_amount_wan"] or 0 for r in rows), 2),
             "intel_count": sum(r["intel_count"] for r in rows),
             "listed_count": sum(1 for r in rows if r["listed"]),
             "with_asset": len(with_asset),
@@ -231,32 +288,36 @@ def main():
 
     overall = aggregate(enriched)
     overall.update({
-        "as_of": AS_OF,
+        "as_of": as_of,
         "financial_note": "资产/营收/净利润为各行最近可得年度口径（2023—2025，个别为2021/2026），单位亿元；汇总仅作规模参考。",
         "risk_note": "不良率与资本充足率主要来自2023—2024年公开数据集，部分机构为历史值。",
         "tech_note": "科技投入仅统计9家披露2025年数据的上市城商行，其余未披露，不代表无投入。",
         "penalty_note": "处罚按公开记录匹配至法人，可能未覆盖全部分支机构。",
+        "tender_note": "IT 招投标来自公开中标/采购公告检索，仅统计可回溯的公告；金额为披露值，未披露不推算。",
         "intel_note": "情报为公开报道整理，日期与口径以原始来源为准；摘要经编辑，不构成投资建议。",
         "listed_breakdown": dict(Counter(r["listed"] or "未上市" for r in enriched)),
         "asset_tiers": dict(Counter(r["asset_tier"] or "未披露" for r in enriched)),
     })
 
     category_counts = {c: sum(1 for i in intel if i["category"] == c) for c in CATEGORY_LABEL}
-    latest_window = "2026-11-09"
+    latest_date = max((i["date"] for i in intel), default=as_of)
+    latest_window = (date.fromisoformat(latest_date) - timedelta(days=7)).isoformat()
     recent_items = [i for i in intel if i["date"] >= latest_window]
     overall["intel_total"] = len(intel)
     overall["intel_recent_7d"] = len(recent_items)
     overall["intel_category_counts"] = category_counts
-    overall["intel_latest_date"] = max((i["date"] for i in intel), default=None)
+    overall["intel_latest_date"] = latest_date
     overall["intel_regions"] = dict(Counter(i.get("region") or "全国" for i in intel))
     overall["bank_intel_coverage"] = sum(1 for r in enriched if r["intel_count"] > 0)
     overall["tech_signals"] = sum(1 for r in enriched if r["tech_spend_2025"] is not None)
-    overall["tender_signals"] = sum(1 for r in enriched if "tender" in r["intel_categories"])
+    overall["tender_signals"] = sum(1 for r in enriched if r["tender_count"] > 0)
+    overall["tender_items"] = sum(r["tender_count"] for r in enriched)
+    overall["tender_with_amount"] = sum(1 for r in enriched if r["tender_amount_wan"] is not None)
     overall["recruit_signals"] = sum(1 for r in enriched if "recruit" in r["intel_categories"])
     overall["case_signals"] = sum(1 for r in enriched if "case" in r["intel_categories"])
 
     meta = {
-        "as_of": AS_OF,
+        "as_of": as_of,
         "generated_at": date.today().isoformat(),
         "overall": overall,
         "regions": regions,
@@ -268,6 +329,7 @@ def main():
             "上半年城商行罚单142张、罚没约3.1亿元，数据报送与治理类处罚同比增约130%。",
             "2026H1金融行业大模型中标406个、同比+110%，6月城商行占银行AI项目数量超55%。",
             "监管8号文落地：鼓励大行输出技术与算力，但外包、供应链与高风险场景责任仍由中小银行承担。",
+            f"公开 IT 招投标记录 {overall['tender_items']} 条，覆盖 {overall['tender_signals']} 家城商行；{overall['tender_with_amount']} 家披露金额。",
         ],
     }
 

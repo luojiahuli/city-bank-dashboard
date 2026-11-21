@@ -162,6 +162,7 @@
     const o = state.meta.overall;
     const topIntel = state.intel.slice(0, 3);
 
+    $("#asOfDate").textContent = state.meta.as_of;
     $("#heroIntelCount").textContent = o.intel_total;
     $("#heroIntelDate").textContent = (o.intel_latest_date || "").slice(5).replace("-", ".");
     $("#briefDate").textContent = "2026.11";
@@ -503,6 +504,7 @@
       { label: "财报数据", value: o.with_financial, total: o.bank_count, note: "资产 + 营收" },
       { label: "风险指标", value: o.with_risk, total: o.bank_count, note: "不良率" },
       { label: "处罚匹配", value: penaltyCoverage, total: o.bank_count, note: "公开处罚记录" },
+      { label: "IT 招投标", value: o.tender_signals, total: o.bank_count, note: `公开公告 ${o.tender_items} 条` },
       { label: "情报覆盖", value: o.bank_intel_coverage, total: o.bank_count, note: "有至少一条情报" },
       { label: "科技投入披露", value: o.tech_signals, total: o.bank_count, note: "2025 年报金额" }
     ];
@@ -909,6 +911,7 @@
       ["有情报的银行", `${o.bank_intel_coverage}/${o.bank_count}`],
       ["政策与合规", `${o.intel_category_counts.policy + o.intel_category_counts.compliance} 条`],
       ["采购与招聘", `${o.intel_category_counts.it + o.intel_category_counts.recruit + o.intel_category_counts.tender} 条`],
+      ["IT 招投标覆盖", `${o.tender_signals}/${o.bank_count}`],
       ["落地案例", `${o.intel_category_counts.case} 条`],
       ["情报时间跨度", "2026.01—11"]
     ];
@@ -1030,13 +1033,17 @@
     const metrics = [
       ["总资产", money(b.asset)], ["营业收入", money(b.revenue, 1)], ["净利润", money(b.profit, 1)],
       ["不良率", pct(b.npl_ratio)], ["资本充足率", pct(b.capital_adequacy)], ["科技投入 2025", b.tech_spend_2025 != null ? b.tech_spend_2025 + "亿" : "—"],
-      ["员工", b.employees != null ? num(b.employees) : "—"], ["网点", b.branches != null ? num(b.branches) : "—"], ["情报", b.intel_count + " 条"]
+      ["员工", b.employees != null ? num(b.employees) : "—"], ["网点", b.branches != null ? num(b.branches) : "—"],
+      ["情报", b.intel_count + " 条"], ["IT 招标", (b.tender_count || 0) + " 条"]
     ];
     const intelHtml = b.intel_items && b.intel_items.length ? b.intel_items.map(i => `
       <a class="mini-intel" href="${safeUrl(i.url)}" target="_blank" rel="noopener">
         <b>${esc(i.title)}</b>
         <span>${esc(i.date)} · ${esc(CATEGORY[i.category].label)} · ${esc(i.source)}</span>
       </a>`).join("") : `<div class="drawer-empty">暂无匹配的公开情报。</div>`;
+
+    const tenderHtml = b.recent_tenders && b.recent_tenders.length ? `<ul class="drawer-list">${b.recent_tenders.map(t => `
+      <li><time>${esc(t.date || "—")} · ${esc(t.stage || "招投标")}${t.amount_wan != null ? ` · ${esc(num(t.amount_wan))}万元` : ""}</time>${t.url ? `<a href="${safeUrl(t.url)}" target="_blank" rel="noopener">${esc(t.title)}</a>` : esc(t.title)}</li>`).join("")}</ul>` : "";
 
     const penHtml = b.recent_penalties && b.recent_penalties.length ? `<ul class="drawer-list">${b.recent_penalties.map(p => `
       <li><time>${esc(p.date || "—")} · ${esc(p.agency || "")}</time>${esc(p.violation || p.penalty || "—")}${p.amount_wan ? ` · ${esc(p.amount_wan)}万元` : ""}${p.url ? ` · <a href="${safeUrl(p.url)}" target="_blank" rel="noopener">原文</a>` : ""}</li>`).join("")}</ul>` : `<div class="drawer-empty">公开记录中未匹配到处罚。</div>`;
@@ -1066,6 +1073,7 @@
       ${b.tech_spend_2025 != null ? `<p class="drawer-note" style="margin-top:12px">科技投入来源：${esc(b.tech_spend_source || "公开披露")}。</p>` : `<p class="drawer-note" style="margin-top:12px">2025 年科技投入金额未披露；不代表没有投入。</p>`}
       ${b.site_summary ? `<div class="drawer-section"><h3>官网画像 <span>PUBLIC PROFILE</span></h3><p class="drawer-note">${esc(b.site_summary)}</p>${movesHtml}${b.website ? `<a class="drawer-link" href="${safeUrl(b.website)}" target="_blank" rel="noopener">访问官网 ↗</a>` : ""}</div>` : ""}
       <div class="drawer-section"><h3>最新情报 <span>${b.intel_count} 条</span></h3>${intelHtml}</div>
+      ${tenderHtml ? `<div class="drawer-section"><h3>近期 IT 招投标 <span>${b.tender_count} 条${b.tender_amount_wan ? ` · 披露 ${num(b.tender_amount_wan)} 万元` : ""}</span></h3>${tenderHtml}</div>` : ""}
       <div class="drawer-section"><h3>合规记录 <span>${b.penalty_count} 条公开处罚</span></h3>${penHtml}</div>
       ${newsHtml ? `<div class="drawer-section"><h3>公开报道 <span>NEWS</span></h3>${newsHtml}</div>` : ""}
       ${(b.focus || []).length ? `<div class="drawer-section"><h3>业务证据 <span>WITH QUOTES</span></h3><ul class="drawer-list">${b.focus.map(f => `<li><time>${esc(f.tag)}</time>“${esc(f.quote)}”${f.url ? ` <a href="${safeUrl(f.url)}" target="_blank" rel="noopener">原文</a>` : ""}</li>`).join("")}</ul></div>` : ""}
