@@ -12,7 +12,7 @@ from datetime import date, timedelta
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.environ.get("CBI_SOURCE", "/Users/mac13/workspace/city-bank-intel")
 OUT = os.path.join(ROOT, "frontend", "data")
-AS_OF = "2026-11-15"
+AS_OF = date.today().isoformat()
 
 REGION = {
     "北京市": "华北", "天津市": "华北", "河北省": "华北", "山西省": "华北", "内蒙古自治区": "华北",
