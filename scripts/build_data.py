@@ -223,9 +223,8 @@ def main():
             {
                 "title": t.get("title"), "date": t.get("date"), "category": t.get("category"),
                 "stage": t.get("stage"), "amount_wan": t.get("amount_wan"), "url": t.get("url"),
-                "source": t.get("source_domain"),
             }
-            for t in tender_items[:6]
+            for t in tender_items[:3]
         ]
         profile = bank.get("site_profile") or {}
         b["recent_moves"] = (profile.get("recent_moves") or [])[:6]
@@ -237,7 +236,7 @@ def main():
         b["intel_items"] = [
             {"id": i["id"], "date": i["date"], "category": i["category"], "title": i["title"],
              "summary": i["summary"], "url": i["url"], "source": i["source"], "tags": i["tags"]}
-            for i in bank_intel[:6]
+            for i in bank_intel[:4]
         ]
         enriched.append(b)
 

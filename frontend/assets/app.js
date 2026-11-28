@@ -102,30 +102,66 @@
     extraCssText: "box-shadow:none;"
   };
 
+  function getJSON(url, tries = 2, timeout = 20000) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeout);
+    return fetch(url, { signal: ctrl.signal }).then(r => {
+      if (!r.ok) throw new Error(url + " " + r.status);
+      return r.json();
+    }).then(data => {
+      clearTimeout(timer);
+      return data;
+    }).catch(err => {
+      clearTimeout(timer);
+      if (tries <= 1) throw err;
+      return new Promise(resolve => setTimeout(resolve, 700)).then(() => getJSON(url, tries - 1, timeout));
+    });
+  }
+
   function loadData() {
-    return Promise.all([
-      fetch("data/meta.json").then(r => r.json()),
-      fetch("data/banks.json").then(r => r.json()),
-      fetch("data/intel.json").then(r => r.json())
+    const early = window.__CITY_BANK_DATA__ || {};
+    const request = (key, url) =>
+      (early[key] || Promise.reject(new Error("no prefetch"))).catch(() => getJSON(url, 3));
+    return Promise.allSettled([
+      request("meta", "data/meta.json"),
+      request("banks", "data/banks.json"),
+      request("intel", "data/intel.json")
     ]).then(([meta, banks, intel]) => {
-      state.meta = meta;
-      state.banks = banks;
-      state.intel = intel;
-      banks.forEach(b => {
+      if (meta.status !== "fulfilled" || banks.status !== "fulfilled") {
+        throw new Error("core data failed");
+      }
+      state.meta = meta.value;
+      state.banks = banks.value;
+      state.intel = intel.status === "fulfilled" ? intel.value : [];
+      state.banks.forEach(b => {
         state.bankById[b.id] = b;
         state.bankByName[b.short_name] = b;
         state.bankByName[b.name] = b;
       });
-      meta.regions.forEach(r => { state.regionByName[r.name] = r; });
-      meta.provinces.forEach(p => { state.provinceByName[p.name] = p; });
+      state.meta.regions.forEach(r => { state.regionByName[r.name] = r; });
+      state.meta.provinces.forEach(p => { state.provinceByName[p.name] = p; });
+      if (intel.status !== "fulfilled") showLoadNotice("情报数据加载失败，其余内容仍可浏览。", false);
     });
   }
 
   function loadGeo() {
-    return fetch("data/china.json").then(r => r.json()).then(geo => {
+    return getJSON("data/china.json", 2, 45000).then(geo => {
       state.geo = geo;
       echarts.registerMap("china", geo);
     });
+  }
+
+  function showLoadNotice(message, retry) {
+    if (document.getElementById("loadNotice")) return;
+    const el = document.createElement("div");
+    el.id = "loadNotice";
+    el.setAttribute("role", "status");
+    el.style.cssText = "position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:80;max-width:calc(100vw - 32px);padding:10px 12px;border:1px solid #d5cdbf;background:#faf7f0;color:#3b3a36;font-size:12px;line-height:1.5;box-shadow:0 8px 30px rgba(25,26,28,.12);display:flex;gap:14px;align-items:center";
+    el.innerHTML = `<span>${esc(message)}</span>${retry ? `<button type="button" style="border:0;background:#191a1c;color:#faf7f0;padding:6px 12px;cursor:pointer;font-size:11px;white-space:nowrap">重试</button>` : ""}`;
+    el.querySelector("button")?.addEventListener("click", () => location.reload());
+    document.body.appendChild(el);
+    if (retry) return;
+    setTimeout(() => el.remove(), 12000);
   }
 
   /* ================= navigation ================= */
@@ -1139,10 +1175,13 @@
       loadGeo().then(() => {
         if (state.view === "overview") renderMap();
         resizeCharts();
-      }).catch(() => {});
+      }).catch(() => {
+        const cap = document.getElementById("mapCaption");
+        if (cap) cap.textContent = "地图底图加载失败，请刷新重试";
+      });
     }).catch(err => {
       console.error(err);
-      document.querySelector("main").innerHTML = `<div style="padding:80px 0;text-align:center;color:var(--muted)">数据加载失败，请通过本地服务器或线上地址访问。</div>`;
+      showLoadNotice("数据加载失败：网络较慢或连接中断，请重试。", true);
     });
   }
 

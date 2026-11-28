@@ -429,7 +429,33 @@
   </div>
 </div>
 
+<script>
+(function () {
+  function getJSON(url, tries) {
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { ctrl.abort(); }, 20000);
+    return fetch(url, { signal: ctrl.signal }).then(function (r) {
+      if (!r.ok) throw new Error(url + " " + r.status);
+      return r.json();
+    }).then(function (data) {
+      clearTimeout(timer);
+      return data;
+    }, function (err) {
+      clearTimeout(timer);
+      if (tries <= 1) throw err;
+      return new Promise(function (resolve) { setTimeout(resolve, 700); }).then(function () {
+        return getJSON(url, tries - 1);
+      });
+    });
+  }
+  var meta = getJSON("data/meta.json", 2);
+  var banks = getJSON("data/banks.json", 2);
+  var intel = getJSON("data/intel.json", 2);
+  [meta, banks, intel].forEach(function (p) { p.catch(function () {}); });
+  window.__CITY_BANK_DATA__ = { meta: meta, banks: banks, intel: intel };
+})();
+</script>
 <script src="assets/echarts.min.js"></script>
-<script src="assets/app.js?v=20261121-1"></script>
+<script src="assets/app.js?v=20261123-1"></script>
 </body>
 </html>
