@@ -6,6 +6,7 @@ import glob
 import hashlib
 import json
 import os
+import re
 from collections import Counter, defaultdict
 from datetime import date, timedelta
 
@@ -338,6 +339,13 @@ def main():
         json.dump(intel, fh, ensure_ascii=False, separators=(",", ":"))
     with open(os.path.join(OUT, "meta.json"), "w", encoding="utf-8") as fh:
         json.dump(meta, fh, ensure_ascii=False, separators=(",", ":"))
+
+    index_path = os.path.join(ROOT, "frontend", "index.html")
+    with open(index_path, encoding="utf-8") as fh:
+        html = fh.read()
+    html = re.sub(r'(<b id="asOfDate">)[^<]*(</b>)', rf'\g<1>{as_of}\g<2>', html)
+    with open(index_path, "w", encoding="utf-8") as fh:
+        fh.write(html)
 
     print(f"banks={len(enriched)} regions={len(regions)} provinces={len(provinces)} intel={len(intel)}")
     print("unmatched bank names:", sorted(unmatched) or "none")
